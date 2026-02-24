@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบสต๊อกสินค้า (บันทึกย้อนหลังได้)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <style>
+        body { background-color: #f8f9fa; font-family: 'Sarabun', sans-serif; }
+        .img-thumb { width: 80px; height: 80px; object-fit: cover; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.1); cursor: pointer; transition: transform 0.2s; background-color: #eee; }
+        .img-thumb:hover { transform: scale(1.1); border-color: #0d6efd; z-index: 10; position: relative; }
+        .modal-img-container { text-align: center; background: #000; display: flex; justify-content: center; align-items: center; min-height: 200px; }
+        .modal-img { max-width: 100%; max-height: 85vh; object-fit: contain; }
+        #loading { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 9999; justify-content: center; align-items: center; color: white; flex-direction: column; backdrop-filter: blur(3px); }
+        .total-row { background-color: #e8f5e9; font-weight: bold; color: #198754; border-top: 2px solid #198754; }
+    </style>
+</head>
+<body>
+
+<div id="loading">
+    <div class="spinner-border text-light mb-3"></div>
+    <h5 id="loading-text">กำลังทำงาน...</h5>
+</div>
+
+<div class="modal fade" id="imageModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">รูปภาพสินค้า</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body modal-img-container p-0">
+                <img id="fullImage" src="" class="modal-img">
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container mt-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-3">
+        <div>
+            <h3 class="fw-bold text-primary m-0">📊 ระบบสต๊อกสินค้า</h3>
+            <small class="text-muted">ข้อมูลส่งตรงเข้า Google Sheet</small>
+        </div>
+
+        <div class="d-flex gap-2">
+            <button onclick="openSheet()" class="btn btn-success d-flex align-items-center gap-2 shadow-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-file-earmark-spreadsheet" viewBox="0 0 16 16">
+                    <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V9H3V2a1 1 0 0 1 1-1h5.5v2zM3 12v-2h2v2H3zm0 1h2v2H3v-2zm3 2v-2h3v2H6zm3-3h-3v-2h3v2zm1-2v2h3v-2h-3zm3 3h-3v2h3v-2z"/>
+                </svg>
+                เปิดดูไฟล์ Google Sheet
+            </button>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-end mb-3">
+        <div class="d-flex align-items-center gap-2 bg-white p-2 rounded shadow-sm border">
+            <label class="fw-bold text-secondary small">เดือน:</label>
+            <input type="month" id="monthFilter" class="form-control form-control-sm border-secondary" style="width: 150px;">
+            <button onclick="fetchData()" class="btn btn-outline-primary btn-sm" title="รีเฟรชข้อมูล">🔄</button>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4 mb-4">
+            <div class="card p-4 shadow-sm border-0">
+                <h5 class="fw-bold mb-3 text-success">📝 บันทึกรายการใหม่</h5>
+                <form id="stockForm">
+
+                    <div class="mb-2">
+                        <label class="text-muted small fw-bold">📅 วันที่บันทึก (เลือกย้อนหลังได้)</label>
+                        <input type="date" id="recordDate" class="form-control border-primary bg-light" required>
+                    </div>
+
+                    <div class="mb-2 mt-3">
+                        <label class="text-muted small">ชื่อชุด</label>
+                        <input type="text" id="name" class="form-control" required placeholder="ระบุชื่อชุด">
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="text-muted small">ประเภท</label>
+                        <select id="type" class="form-select" required>
+                            <option value="ตัดเช่า">🔵 ตัดเช่า</option>
+                            <option value="ตัดขาย">🟠 ตัดขาย</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="text-muted small">ราคา</label>
+                        <input type="number" id="price" class="form-control" required placeholder="0">
+                    </div>
+                    <div class="mb-3">
+                        <label class="text-muted small">รูปภาพ</label>
+                        <input type="file" id="imageInput" class="form-control" accept="image/*" required>
+                        <div class="mt-2 text-center">
+                            <img id="preview" class="img-fluid rounded d-none" style="max-height: 150px; border:1px dashed #ccc;">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 fw-bold py-2 shadow-sm">ส่งข้อมูลไป Google Sheet</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-md-8">
+            <div class="card p-4 shadow-sm border-0">
+                <div class="d-flex justify-content-between mb-3">
+                    <h5 class="fw-bold text-secondary">📦 รายการที่บันทึกแล้ว</h5>
+                </div>
+
+                <div class="table-responsive" style="max-height: 600px; overflow-y: auto;">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light sticky-top">
+                        <tr>
+                            <th style="width: 100px;">รูปภาพ</th>
+                            <th>รายละเอียด</th>
+                            <th class="text-end">ราคา</th>
+                            <th class="text-center" style="width: 60px;">ลบ</th>
+                        </tr>
+                        </thead>
+                        <tbody id="tableBody">
+                        <tr><td colspan="4" class="text-center py-5 text-muted">กำลังโหลดข้อมูล...</td></tr>
+                        </tbody>
+                        <tfoot class="sticky-bottom total-row">
+                        <tr>
+                            <td colspan="2" class="text-end">รวมทั้งสิ้น:</td>
+                            <td class="text-end" id="tableTotal">0</td>
+                            <td></td>
+                        </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    // ✅ อัปเดตลิงก์ Script ใหม่ล่าสุดให้แล้ว
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_4hR4Iz4uVjHJ6RleVRXkcSsPK_-sEtfqX4bx9SQxGd_RrsWm01HH1ObKvfs3G_dm/exec";
+    const SHEET_URL = "https://docs.google.com/spreadsheets/d/1tKIBJ9G_C7xMOEjoULSZd9xYl_3iYw6KPWt_6jKX6tw/edit?pli=1&gid=0#gid=0";
+
+    let allData = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const now = new Date();
+
+        // ตั้งค่าเดือนปัจจุบันให้ช่องค้นหา
+        document.getElementById('monthFilter').value = now.toISOString().slice(0, 7);
+
+        // ตั้งค่าวันปัจจุบันให้ช่องวันที่บันทึก (ฟอร์แมต YYYY-MM-DD)
+        const todayStr = now.toLocaleDateString('en-CA');
+        document.getElementById('recordDate').value = todayStr;
+
+        fetchData();
+    });
+
+    document.getElementById('monthFilter').addEventListener('change', () => {
+        renderTable(allData);
+    });
+
+    document.getElementById('imageInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        const preview = document.getElementById('preview');
+        if(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) { preview.src = e.target.result; preview.classList.remove('d-none'); }
+            reader.readAsDataURL(file);
+        }
+    });
+
+    function openSheet() {
+        window.open(SHEET_URL, '_blank');
+    }
+
+    async function fetchData() {
+        try {
+            const response = await fetch(SCRIPT_URL + "?action=read");
+            const data = await response.json();
+            allData = data;
+            renderTable(data);
+        } catch (error) {
+            console.error("Error fetching data:", error);
+        }
+    }
+
+    function renderTable(data) {
+        const filterValue = document.getElementById('monthFilter').value;
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+
+        let total = 0;
+        let hasData = false;
+
+        data.forEach(item => {
+            if (filterValue && !item.date.startsWith(filterValue)) return;
+
+            hasData = true;
+            total += Number(item.price);
+
+            const imgSrc = item.image ? item.image : 'https://via.placeholder.com/80?text=No+Img';
+
+            let typeBadge = '';
+            if(item.type === 'ตัดเช่า') {
+                typeBadge = '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2">ตัดเช่า</span>';
+            } else if(item.type === 'ตัดขาย') {
+                typeBadge = '<span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 rounded-pill px-2">ตัดขาย</span>';
+            } else {
+                typeBadge = '<span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill px-2">ไม่ระบุ</span>';
+            }
+
+            tbody.innerHTML += `
+                    <tr>
+                        <td>
+                            <img src="${imgSrc}" class="img-thumb" onclick="showImage('${imgSrc}')" title="กดดูรูปใหญ่">
+                        </td>
+                        <td>
+                            <div class="fw-bold text-dark">${item.name}</div>
+                            <div class="mb-1">${typeBadge}</div>
+                            <small class="text-muted" style="font-size: 0.75rem;">
+                                📅 ${new Date(item.date).toLocaleDateString('th-TH')}
+                            </small>
+                        </td>
+                        <td class="text-end fw-bold text-success fs-5">
+                            ${Number(item.price).toLocaleString()}
+                        </td>
+                        <td class="text-center">
+                            <button onclick="deleteItem('${item.id}')" class="btn btn-sm btn-light text-danger border-0" title="ลบข้อมูล">🗑️</button>
+                        </td>
+                    </tr>
+                `;
+        });
+
+        document.getElementById('tableTotal').innerText = total.toLocaleString();
+
+        if(!hasData) {
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-5 text-muted">🚫 ไม่มีข้อมูลในเดือนนี้</td></tr>';
+        }
+    }
+
+    document.getElementById('stockForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showLoading(true, "กำลังส่งข้อมูลไป Google Sheet...");
+
+        const file = document.getElementById('imageInput').files[0];
+        const base64Img = await compressImage(file);
+
+        // เพิ่มตัวแปรวันที่ที่เลือกลงไปด้วย
+        const formData = {
+            recordDate: document.getElementById('recordDate').value,
+            name: document.getElementById('name').value,
+            type: document.getElementById('type').value,
+            price: document.getElementById('price').value,
+            image: base64Img
+        };
+
+        try {
+            await fetch(SCRIPT_URL, { method: "POST", body: JSON.stringify(formData) });
+            alert("✅ ส่งข้อมูลไป Google Sheet เรียบร้อย!");
+
+            // คืนค่าฟอร์มกลับ แต่ให้วันที่ยังคงเป็นวันปัจจุบันเสมอ
+            document.getElementById('stockForm').reset();
+            document.getElementById('recordDate').value = new Date().toLocaleDateString('en-CA');
+            document.getElementById('preview').classList.add('d-none');
+
+            fetchData();
+        } catch (error) {
+            alert("❌ เกิดข้อผิดพลาด: " + error);
+        }
+        showLoading(false);
+    });
+
+    async function deleteItem(id) {
+        if(!confirm("⚠️ ยืนยันการลบรายการนี้? (กู้คืนไม่ได้)")) return;
+        showLoading(true, "กำลังลบข้อมูล...");
+        try {
+            await fetch(SCRIPT_URL, { method: "POST", body: JSON.stringify({ action: "delete", id: id }) });
+            fetchData();
+        } catch (e) {
+            alert("ลบไม่สำเร็จ กรุณาลองใหม่");
+        }
+        showLoading(false);
+    }
+
+    function showImage(src) {
+        document.getElementById('fullImage').src = src;
+        new bootstrap.Modal(document.getElementById('imageModal')).show();
+    }
+
+    function compressImage(file) {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = (e) => {
+                const img = new Image();
+                img.src = e.target.result;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 600;
+                    const scale = MAX_WIDTH / img.width;
+                    canvas.width = MAX_WIDTH;
+                    canvas.height = img.height * scale;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.7));
+                }
+            }
+        });
+    }
+
+    function showLoading(show, text) {
+        const l = document.getElementById('loading');
+        l.style.display = show ? 'flex' : 'none';
+        if(text) document.getElementById('loading-text').innerText = text;
+    }
+</script>
+</body>
+</html>
